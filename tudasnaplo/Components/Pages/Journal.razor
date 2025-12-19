@@ -1,0 +1,151 @@
+﻿@page "/journal"
+@using tudasnaplo.Models
+@using tudasnaplo.Services
+@inject NoteService NoteService
+@inject AiSummaryService AiService
+@inject IJSRuntime JSRuntime
+
+<MudText Typo="Typo.h4" GutterBottom="true" Color="Color.Primary">Tudásnapló</MudText>
+
+<MudPaper Class="p-4 my-4" Elevation="3">
+
+    <div class="d-flex align-center">
+        <MudTextField @bind-Value="currentNoteContent" 
+                      Label="Mit tanultál ma?" 
+                      Variant="Variant.Outlined" 
+                      Lines="3" 
+                      Class="flex-grow-1" />
+                      
+        <MudIconButton Icon="@Icons.Material.Filled.Mic" 
+                       Color="Color.Error" 
+                       Size="Size.Large" 
+                       Class="ml-3" 
+                       OnClick="StartListening" 
+                       Title="Diktálás indítása" />
+    </div>
+
+    <div class="d-flex justify-content-end mt-3">
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.Save"
+                   OnClick="SaveNote">
+            Mentés
+        </MudButton>
+    </div>
+</MudPaper>
+
+<MudDivider Class="my-4" />
+
+<MudPaper Class="p-4 mb-4" Elevation="3" Style="background-color: #f5f5f5;">
+    <MudText Typo="Typo.h5" GutterBottom="true">🤖 Havi AI Reflexió</MudText>
+    
+    <MudText Class="mb-2">Kérd meg az AI-t, hogy elemezze a teljesítményedet!</MudText>
+    
+    @if (isGenerating)
+    {
+        <MudProgressLinear Color="Color.Secondary" Indeterminate="true" Class="my-3" />
+        <MudText Typo="Typo.body2" Align="Align.Center">Az AI éppen olvassa a jegyzeteidet...</MudText>
+    }
+    else if (!string.IsNullOrEmpty(aiSummary))
+    {
+        <MudAlert Severity="Severity.Success" Variant="Variant.Filled" Class="mt-2">
+            <div style="white-space: pre-line">@aiSummary</div>
+        </MudAlert>
+    }
+
+    <MudButton Variant="Variant.Filled" 
+               Color="Color.Secondary" 
+               StartIcon="@Icons.Material.Filled.AutoAwesome" 
+               OnClick="GenerateAiSummary"
+               Class="mt-3"
+               Disabled="@isGenerating">
+        Összefoglaló Generálása
+    </MudButton>
+</MudPaper>
+
+<MudDivider Class="my-4" />
+<MudText Typo="Typo.h5" Class="mb-3">Korábbi jegyzetek</MudText>
+
+@if (notes == null)
+{
+    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+}
+else if (notes.Count == 0)
+{
+    <MudAlert Severity="Severity.Info">Még nincs jegyzeted. Írj egyet a fenti mezőbe!</MudAlert>
+}
+else
+{
+    <MudTimeline TimelinePosition="TimelinePosition.Start">
+        @foreach (var note in notes)
+        {
+            <MudTimelineItem Color="Color.Info" Size="Size.Small">
+                <ItemOpposite>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                        @note.CreatedAt.ToString("yyyy. MM. dd.")
+                    </MudText>
+                </ItemOpposite>
+                <ItemContent>
+                    <MudPaper Elevation="2" Class="p-3">
+                        <MudText Typo="Typo.body1">@note.Content</MudText>
+                        <MudText Typo="Typo.caption">@note.CreatedAt.ToString("HH:mm")</MudText>
+                    </MudPaper>
+                </ItemContent>
+            </MudTimelineItem>
+        }
+    </MudTimeline>
+}
+
+@code {
+    private string currentNoteContent = "";
+    private List<StudentNote> notes = new();
+    private string aiSummary = "";
+    private bool isGenerating = false;
+
+
+    private async Task GenerateAiSummary()
+    {
+        isGenerating = true;
+        aiSummary = await AiService.GenerateSummaryAsync(notes);
+        isGenerating = false;
+    }
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadNotes();
+    }
+    private async Task StartListening()
+    {
+        var dotNetReference = DotNetObjectReference.Create(this);
+        
+        await JSRuntime.InvokeVoidAsync("ListenToSpeech", dotNetReference);
+    }
+
+    [JSInvokable]
+    public void ReceiveDictation(string text)
+    {
+        if (string.IsNullOrWhiteSpace(currentNoteContent))
+        {
+            currentNoteContent = text;
+        }
+        else
+        {
+            currentNoteContent += " " + text;
+        }
+        
+        StateHasChanged();
+    }
+    private async Task SaveNote()
+    {
+        if (!string.IsNullOrWhiteSpace(currentNoteContent))
+        {
+            await NoteService.AddNoteAsync(currentNoteContent);
+            currentNoteContent = "";
+            await LoadNotes();
+        }
+    }
+
+    private async Task LoadNotes()
+    {
+        notes = await NoteService.GetNotesAsync();
+    }
+}

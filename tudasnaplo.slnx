@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="tudasnaplo/tudasnaplo.csproj">
+    <Deploy Solution="Debug|*" />
+  </Project>
+</Solution>
